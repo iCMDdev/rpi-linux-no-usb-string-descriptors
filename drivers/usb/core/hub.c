@@ -2532,10 +2532,22 @@ static int usb_enumerate_device(struct usb_device *udev)
 	}
 
 	/* read the standard strings and cache them if present */
-	udev->product = usb_cache_string(udev, udev->descriptor.iProduct);
-	udev->manufacturer = usb_cache_string(udev,
-					      udev->descriptor.iManufacturer);
-	udev->serial = usb_cache_string(udev, udev->descriptor.iSerialNumber);
+	if (le16_to_cpu(udev->descriptor.idVendor) == 0x413c &&
+	    le16_to_cpu(udev->descriptor.idProduct) == 0x301c) {
+	        udev->product = NULL;
+       		udev->manufacturer = NULL;
+        	udev->serial = NULL;
+	} else {
+        	udev->product = usb_cache_string(udev, udev->descriptor.iProduct);
+        	udev->manufacturer = usb_cache_string(udev,
+                	                              udev->descriptor.iManufacturer);
+        	udev->serial = usb_cache_string(udev,
+               		                        udev->descriptor.iSerialNumber);
+	}
+	//udev->product = usb_cache_string(udev, udev->descriptor.iProduct);
+	//udev->manufacturer = usb_cache_string(udev,
+	//				      udev->descriptor.iManufacturer);
+	//udev->serial = usb_cache_string(udev, udev->descriptor.iSerialNumber);
 
 	err = usb_enumerate_device_otg(udev);
 	if (err < 0)

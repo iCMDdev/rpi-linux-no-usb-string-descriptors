@@ -608,8 +608,35 @@ static void stub_recv_cmd_submit(struct stub_device *sdev,
 	/* urb is now ready to submit */
 	for (i = 0; i < priv->num_urbs; i++) {
 		if (!is_tweaked) {
-			ret = usb_submit_urb(priv->urbs[i], GFP_KERNEL);
+        	/* Block ordinary string descriptor requests for Dell (413c:301c),
+         * but allow vendor-specific high indexes like 0xE2/0xE3 used by the updater.
+         */
+        if (usb_pipetype(priv->urbs[i]->pipe) == PIPE_CONTROL &&
+            le16_to_cpu(udev->descriptor.idVendor) == 0x413c &&
+            le16_to_cpu(udev->descriptor.idProduct) == 0x301c) {
+                struct usb_ctrlrequest *ctrl =
+                        (struct usb_ctrlrequest *)priv->urbs[i]->setup_packet;
+                u8 desc_type, desc_idx;
 
+                if (ctrl &&
+                    ctrl->bRequest == USB_REQ_GET_DESCRIPTOR &&
+                    (ctrl->bRequestType & USB_DIR_IN)) {
+                        desc_type = (u8)(le16_to_cpu(ctrl->wValue) >> 8);
+                        desc_idx  = (u8)(le16_to_cpu(ctrl->wValue) & 0xff);
+
+                        if (desc_type == USB_DT_STRING && desc_idx <= 3) {
+                                dev_info(&udev->dev,
+                                         "usbip: blocking standard string descriptor idx=%u\n",
+                                         desc_idx);
+                                priv->urbs[i]->status = -EPIPE;
+                                priv->urbs[i]->actual_length = 0;
+                                stub_complete(priv->urbs[i]);
+                                continue;
+                        }
+                }
+        }
+
+        ret = usb_submit_urb(priv->urbs[i], GFP_KERNEL);
 			if (ret == 0)
 				usbip_dbg_stub_rx("submit urb ok, seqnum %u\n",
 						pdu->base.seqnum);
